@@ -48,3 +48,18 @@ while(true) {
     yield;
 }
 ```
+
+Tasks als Expressions
+```Javascript
+let t = task {
+    // eigener Block im Background
+    let x = 21;
+    return x * 2;        // optional
+};
+
+print(await t);          // -> 42
+
+task {
+    print("fire and forget");
+};
+```
