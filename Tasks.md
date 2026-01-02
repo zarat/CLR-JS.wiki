@@ -63,3 +63,10 @@ task {
     print("fire and forget");
 };
 ```
+
+Stats
+```Javascript
+setTaskLimit(4);        // max. 4 parallel
+setTaskQueueLimit(500); // max. 500 pending+running
+print(taskStats());     // { MaxConcurrency: ..., QueueLimit: ..., Queued: ... }
+```
