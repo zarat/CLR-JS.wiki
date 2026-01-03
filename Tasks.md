@@ -1,14 +1,18 @@
 ```Javascript
-// 1. blockiert
+// 1. blockiert bis der Task fertig ist
 let result = LangeOperationAsync(1).Result;
 ```
 ```Javascript
-// 2. blockiert nicht
+// 2. await blockiert nicht
 let t = Test.LangeOperationAsync(3);
+
+// Andere Aufgaben ausführen
 while(!t.IsCompleted)
 {	
     print(".");  
 } 
+
+// await wartet bis der Task fertig ist
 await t;             
 print(t.Result);
 ```
