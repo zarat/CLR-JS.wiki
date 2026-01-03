@@ -126,6 +126,25 @@ let priv = System.Convert.ToBase64String(privkey);
 
 System.Console.WriteLine("Private Key: " + priv);
 ```
+oder mit Imports
+```Javascript
+import System.Security.Cryptography as Crypto;
+import System.Convert as Conv;
+import System.Console as Console;
+
+let rsa = Crypto.RSA.Create();
+rsa.KeySize = 2048;
+
+let pubkey = rsa.ExportRSAPublicKey();
+let pub = Conv.ToBase64String(pubkey);
+
+Console.WriteLine("Public Key: " + pub);
+
+let privkey = rsa.ExportRSAPublicKey();
+let priv = Conv.ToBase64String(privkey);
+
+Console.WriteLine("Private Key: " + priv);
+```
 
 # Events
 Events über Zuweisung setzen
