@@ -290,20 +290,21 @@ task
     { 
         c += 1; 
     } 
-};
+}
+
 task 
 { 
     lock("g") 
     { 
         c += 1; 
     } 
-};
+}
 
 while(true)
 {
     lock("g")
     {
-      if(c >= 2) break;
+        if(c >= 2) break;
     }
     yield;
 }
