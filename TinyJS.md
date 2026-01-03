@@ -1,10 +1,12 @@
 Ein Interpreter im Interpreter
 ```Javascript
-// Arrays: [ ... ]
-// Objects: { a: 1, "b": 2, c: function(){} }
-// Function expressions: function(...) { ... }
-// class/new/this + methods + fields
-// forward declared (hoisting) function + class declarations
+// - Arrays: [ ... ]
+// - Objects: { a: 1, "b": 2, c: function(){} }
+// - Function expressions: function(...) { ... }
+// - class/new/this + methods + fields
+// - forward declared (hoisting) function + class declarations
+// - for(...) and foreach(... in ...)
+// - IMPORTANT: foreach FIX: kein Items/Props/Order Zugriff mehr (verhindert Host-C# Crash)
 
 let hostPrint = print;
 
@@ -25,10 +27,10 @@ function eqs(a, b) {
     return a.Equals(b);
 }
 
-// robust string test ohne Reflection
+// robust string test (WICHTIG: MiniJS '==' bei Strings by-ref!)
 function isString(v) {
     if (v == null) return false;
-    return (("" + v) == v);
+    return eqs(("" + v), v);
 }
 
 function ch(src, i) {
@@ -156,6 +158,38 @@ function isSignal(x) {
     return eqs(x.kind, "return") || eqs(x.kind, "break") || eqs(x.kind, "continue");
 }
 
+// ---------- Internal tracking (IMPORTANT FIX) ----------
+// arrays markieren => wir machen NIE string-index auf arrays (sonst Host-C# ToNumber crash)
+let TINY_ARRAYS = new System.Collections.Hashtable();
+
+// object keys extern speichern (Insert-Order) => foreach(k,v in obj)
+let TINY_KEYS = new System.Collections.Hashtable();
+
+function markArray(a) { if (a != null && !TINY_ARRAYS.ContainsKey(a)) TINY_ARRAYS[a] = true; }
+function isMarkedArray(a) { return a != null && TINY_ARRAYS.ContainsKey(a); }
+
+function keysInit(o) {
+    if (o == null) return;
+    if (!TINY_KEYS.ContainsKey(o)) TINY_KEYS[o] = [];
+}
+function keysGet(o) {
+    if (o == null) return null;
+    if (!TINY_KEYS.ContainsKey(o)) return null;
+    return TINY_KEYS[o];
+}
+function keysHas(ks, k) {
+    if (ks == null) return false;
+    for (let i = 0; i < ks.length; i = i + 1) {
+        if (eqs(ks[i], k)) return true;
+    }
+    return false;
+}
+function keysAdd(o, k) {
+    let ks = keysGet(o);
+    if (ks == null) return;
+    if (!keysHas(ks, k)) ks[ks.length] = k;
+}
+
 // ---------- Lexer ----------
 function lex(src) {
     let i = 0;
@@ -234,7 +268,9 @@ function lex(src) {
             while (i < n && isIdent(ch(src, i))) { s3 = s3 + ch(src, i); i = i + 1; }
 
             if (eqs(s3, "let") || eqs(s3, "var") || eqs(s3, "function") || eqs(s3, "return") ||
-                eqs(s3, "if") || eqs(s3, "else") || eqs(s3, "while") || eqs(s3, "break") || eqs(s3, "continue") ||
+                eqs(s3, "if") || eqs(s3, "else") || eqs(s3, "while") ||
+                eqs(s3, "for") || eqs(s3, "foreach") || eqs(s3, "in") ||
+                eqs(s3, "break") || eqs(s3, "continue") ||
                 eqs(s3, "true") || eqs(s3, "false") || eqs(s3, "null") ||
                 eqs(s3, "class") || eqs(s3, "new") || eqs(s3, "this")) {
                 add(s3, s3, p0);
@@ -306,6 +342,8 @@ function parse(src) {
         if (match("return")) return returnStmt();
         if (match("if")) return ifStmt();
         if (match("while")) return whileStmt();
+        if (match("for")) return forStmt();
+        if (match("foreach")) return foreachStmt();
         if (match("break")) { match(";"); return { type: "Break" }; }
         if (match("continue")) { match(";"); return { type: "Continue" }; }
 
@@ -333,7 +371,6 @@ function parse(src) {
     function funcDecl() {
         let name = eat("IDENT", "function name").v;
         let fe = funcExprAfterName(name);
-        // statement form: FuncDecl
         return { type: "FuncDecl", name: name, params: fe.params, body: fe.body };
     }
 
@@ -363,7 +400,7 @@ function parse(src) {
                 let fname = eat("IDENT", "field name").v;
                 let init = null;
                 if (match("=")) init = expr();
-                match(";");
+                match(";"); // optional
                 fields[fields.length] = { name: fname, init: init };
                 continue;
             }
@@ -409,6 +446,45 @@ function parse(src) {
         eat(")", "')'");
         let b = stmt();
         return { type: "While", cond: c, body: b };
+    }
+
+    function forStmt() {
+        eat("(", "'(' after for");
+
+        let init = null;
+        if (match(";")) init = null;
+        else {
+            if (at("let") || at("var")) init = varDecl(false);
+            else init = expr();
+            eat(";", "';'");
+        }
+
+        let cond = null;
+        if (match(";")) cond = null;
+        else { cond = expr(); eat(";", "';'"); }
+
+        let post = null;
+        if (match(")")) post = null;
+        else { post = expr(); eat(")", "')'"); }
+
+        let body = stmt();
+        return { type: "For", init: init, cond: cond, post: post, body: body };
+    }
+
+    function foreachStmt() {
+        eat("(", "'(' after foreach");
+
+        let v1 = eat("IDENT", "foreach variable").v;
+        let v2 = null;
+        if (match(",")) v2 = eat("IDENT", "second foreach variable").v;
+
+        eat("in", "'in' in foreach");
+        let it = expr();
+
+        eat(")", "')' after foreach(...)");
+        let body = stmt();
+
+        return { type: "Foreach", v1: v1, v2: v2, iterable: it, body: body };
     }
 
     function expr() { return assign(); }
@@ -631,14 +707,18 @@ function getClassOf(o) {
 function memberGet(o, prop) {
     if (o == null) { fail("TypeError: member access on null"); return null; }
 
-    // IMPORTANT: nie o[prop] auf Arrays mit string-key, das kann im Host crashen
-    // => length als special-case
+    // arrays: nur length erlauben (sonst string-index kann host crashen)
+    if (isMarkedArray(o)) {
+        if (eqs(prop, "length")) return o.length;
+        return null;
+    }
+
+    // length special-case
     if (eqs(prop, "length")) {
-        // host MiniJS liefert length für JsArray und JsObject
         return o.length;
     }
 
-    // normale property (JsObject / Hashtable / CLR indexer)
+    // normale property
     let v = o[prop];
     if (v != null) return v;
 
@@ -663,12 +743,23 @@ function memberGet(o, prop) {
 function indexGet(o, idx) {
     if (o == null) { fail("TypeError: index access on null"); return null; }
 
+    if (isMarkedArray(o)) {
+        // array: idx muss number oder numeric-string sein
+        if (isString(idx)) {
+            if (eqs(idx, "length")) return o.length;
+            let num = parseNumStr(idx);
+            if (num == num) return o[num];
+            // non-numeric string index auf array => NICHT (sonst host crash)
+            return null;
+        }
+        return o[idx];
+    }
+
     if (isString(idx)) {
         if (eqs(idx, "length")) return o.length;
 
-        // numeric string index like "0"
-        let num = parseNumStr(idx);
-        if (num == num) return o[num];
+        let num2 = parseNumStr(idx);
+        if (num2 == num2) return o[num2];
 
         return memberGet(o, idx);
     }
@@ -819,6 +910,100 @@ function exec(node, env) {
         return null;
     }
 
+    if (eqs(node.type, "For")) {
+        let loopEnv = makeEnv(env);
+
+        if (node.init != null) {
+            if (eqs(node.init.type, "VarDecl")) exec(node.init, loopEnv);
+            else evalExpr(node.init, loopEnv);
+        }
+
+        while (ok()) {
+            if (node.cond != null) {
+                if (!isTruthy(evalExpr(node.cond, loopEnv))) break;
+            }
+
+            let r = exec(node.body, loopEnv);
+            if (isSignal(r)) {
+                if (eqs(r.kind, "continue")) {
+                    if (node.post != null) evalExpr(node.post, loopEnv);
+                    continue;
+                }
+                if (eqs(r.kind, "break")) break;
+                return r;
+            }
+
+            if (node.post != null) evalExpr(node.post, loopEnv);
+        }
+
+        return null;
+    }
+
+    if (eqs(node.type, "Foreach")) {
+        let it = evalExpr(node.iterable, env);
+        if (it == null) { fail("TypeError: foreach on null"); return null; }
+
+        let loopEnv2 = makeEnv(env);
+        envDeclare(loopEnv2, node.v1, null);
+        if (node.v2 != null) envDeclare(loopEnv2, node.v2, null);
+
+        // OBJECT/INSTANCE: keys extern getrackt
+        let ks = keysGet(it);
+        if (ks != null) {
+            let j = 0;
+            while (ok() && j < ks.length) {
+                let k = ks[j];
+                let v = it[k];
+
+                if (node.v2 != null) {
+                    envSet(loopEnv2, node.v1, k);
+                    envSet(loopEnv2, node.v2, v);
+                } else {
+                    envSet(loopEnv2, node.v1, v);
+                }
+
+                let r = exec(node.body, loopEnv2);
+                if (isSignal(r)) {
+                    if (eqs(r.kind, "continue")) { j = j + 1; continue; }
+                    if (eqs(r.kind, "break")) break;
+                    return r;
+                }
+
+                j = j + 1;
+            }
+            return null;
+        }
+
+        // ARRAY: nur wenn von uns markiert (sonst lieber TypeError als Host crash)
+        if (isMarkedArray(it)) {
+            let ln = toNumber(it.length);
+            let i = 0;
+            while (ok() && i < ln) {
+                let val = it[i];
+
+                if (node.v2 != null) {
+                    envSet(loopEnv2, node.v1, 0.0 + i);
+                    envSet(loopEnv2, node.v2, val);
+                } else {
+                    envSet(loopEnv2, node.v1, val);
+                }
+
+                let r2 = exec(node.body, loopEnv2);
+                if (isSignal(r2)) {
+                    if (eqs(r2.kind, "continue")) { i = i + 1; continue; }
+                    if (eqs(r2.kind, "break")) break;
+                    return r2;
+                }
+
+                i = i + 1;
+            }
+            return null;
+        }
+
+        fail("TypeError: foreach on non-iterable");
+        return null;
+    }
+
     if (eqs(node.type, "ExprStmt")) return evalExpr(node.expr, env);
 
     fail("unknown stmt node: " + node.type);
@@ -840,6 +1025,7 @@ function evalExpr(n, env) {
 
     if (eqs(n.type, "ArrayLit")) {
         let a = [];
+        markArray(a);
         for (let i = 0; i < n.elems.length && ok(); i = i + 1) {
             a[i] = evalExpr(n.elems[i], env);
         }
@@ -848,9 +1034,12 @@ function evalExpr(n, env) {
 
     if (eqs(n.type, "ObjectLit")) {
         let o = {};
+        keysInit(o);
+
         for (let i = 0; i < n.pairs.length && ok(); i = i + 1) {
             let k = n.pairs[i].k;
             let v = evalExpr(n.pairs[i].v, env);
+            keysAdd(o, k);
             o[k] = v;
         }
         return o;
@@ -878,19 +1067,21 @@ function evalExpr(n, env) {
         }
 
         let args = [];
-        for (let i = 0; i < n.args.length && ok(); i = i + 1) args[args.length] = evalExpr(n.args[i], env);
+        for (let i2 = 0; i2 < n.args.length && ok(); i2 = i2 + 1) args[args.length] = evalExpr(n.args[i2], env);
 
         let inst = {};
         inst["__class"] = target;
+        keysInit(inst); // instance keys tracken
 
         if (target.fields != null) {
-            for (let i = 0; i < target.fields.length; i = i + 1) {
-                let fd = target.fields[i];
+            for (let i3 = 0; i3 < target.fields.length; i3 = i3 + 1) {
+                let fd = target.fields[i3];
                 inst[fd.name] = null;
+                keysAdd(inst, fd.name);
             }
 
-            for (let i = 0; i < target.fields.length && ok(); i = i + 1) {
-                let fd2 = target.fields[i];
+            for (let i4 = 0; i4 < target.fields.length && ok(); i4 = i4 + 1) {
+                let fd2 = target.fields[i4];
                 if (fd2.init != null) {
                     let initEnv = makeEnv(target.closure);
                     envDeclare(initEnv, "this", inst);
@@ -968,7 +1159,12 @@ function evalExpr(n, env) {
         if (eqs(n.left.type, "Member")) {
             let o = evalExpr(n.left.obj, env);
             if (o == null) { fail("TypeError: member set on null"); return null; }
+
+            if (isMarkedArray(o)) { fail("TypeError: cannot set string member on array"); return null; }
+
             o[n.left.prop] = v;
+            // key tracking nur für tracked objects/instances
+            keysAdd(o, n.left.prop);
             return v;
         }
 
@@ -976,7 +1172,20 @@ function evalExpr(n, env) {
             let o3 = evalExpr(n.left.obj, env);
             let idx3 = evalExpr(n.left.index, env);
             if (o3 == null) { fail("TypeError: index set on null"); return null; }
+
+            if (isMarkedArray(o3)) {
+                if (isString(idx3)) {
+                    let num = parseNumStr(idx3);
+                    if (!(num == num)) { fail("TypeError: invalid array index"); return null; }
+                    o3[num] = v;
+                    return v;
+                }
+                o3[idx3] = v;
+                return v;
+            }
+
             o3[idx3] = v;
+            if (isString(idx3)) keysAdd(o3, idx3);
             return v;
         }
 
@@ -1016,6 +1225,10 @@ function runTinyJS(code) {
     TINY_OK = true;
     TINY_ERR = "";
 
+    // reset tracking per run
+    TINY_ARRAYS = new System.Collections.Hashtable();
+    TINY_KEYS = new System.Collections.Hashtable();
+
     let ast = parse(code);
     if (!ok()) { hostPrint("TinyJS: " + TINY_ERR); return null; }
 
@@ -1050,7 +1263,6 @@ function runTinyJS(code) {
 
 // ---- DEMO ----
 let code = readfile("hello.txt");
-
 runTinyJS(code);
 ```
 
