@@ -1,3 +1,4 @@
+# Konsole
 ```Javascript
 import System as Sys;
 import System.Net.Http as Http;
@@ -332,4 +333,503 @@ function main()
 }
 
 main();
+```
+
+# Mit UI
+```Javascript
+import System as Sys;
+import System.Net.Http as Http;
+import System.Net.Http.Headers as Headers;
+import System.Text as Text;
+import System.Text.Json as Json;
+import System.Collections as Coll;
+import System.Diagnostics as Diag;
+
+import System.Windows.Forms as WinForms;
+import System.Drawing as Drawing;
+
+
+let MODEL = "gpt-5-nano";
+let API_URL = "https://api.openai.com/v1/responses";
+
+let client;
+let history;   // ArrayList (items: Hashtable)
+let tools;     // ArrayList (items: Hashtable)
+let jsonOpt;   // JsonSerializerOptions
+
+function ensure_http_client()
+{
+    if(client != null)
+        return;
+
+    let apiKey = Sys.Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+
+    if(apiKey == null || apiKey.Trim() == "")
+    {
+        WinForms.MessageBox.Show(
+            "OPENAI_API_KEY ist nicht gesetzt.\r\nBitte als Environment Variable setzen.",
+            "Fehler",
+            WinForms.MessageBoxButtons.OK,
+            WinForms.MessageBoxIcon.Error
+        );
+        return;
+    }
+
+    client = new Http.HttpClient();
+    client.Timeout = Sys.TimeSpan.FromMinutes(10);
+    client.DefaultRequestHeaders.Authorization =
+        new Headers.AuthenticationHeaderValue("Bearer", apiKey);
+
+    jsonOpt = new Json.JsonSerializerOptions();
+    jsonOpt.WriteIndented = false;
+}
+
+function ensure_history()
+{
+    if(history != null)
+        return;
+
+    history = new Coll.ArrayList();
+    history.Add( make_message("system", "Du bist ein hilfreicher Chatbot") );
+}
+
+function ensure_tools()
+{
+    if(tools != null)
+        return;
+
+    tools = new Coll.ArrayList();
+
+    let props = new Coll.Hashtable();
+    let commandProp = new Coll.Hashtable();
+    commandProp["type"] = "string";
+    props["command"] = commandProp;
+
+    let required = new Coll.ArrayList();
+    required.Add("command");
+
+    let parameters = new Coll.Hashtable();
+    parameters["type"] = "object";
+    parameters["properties"] = props;
+    parameters["required"] = required;
+    parameters["additionalProperties"] = false;
+
+    let tool = new Coll.Hashtable();
+    tool["type"] = "function";
+    tool["name"] = "execute_cmd_command";
+    tool["description"] = "Führe einen Befehl in Windows CMD aus und erhalte die Ausgabe als String.";
+    tool["parameters"] = parameters;
+    tool["strict"] = true;
+
+    tools.Add(tool);
+}
+
+function make_message(role, content)
+{
+    let h = new Coll.Hashtable();
+    h["role"] = role;
+    h["content"] = content;
+    return h;
+}
+
+function make_tool_call_item(callId, name, argumentsJsonString)
+{
+    let h = new Coll.Hashtable();
+    h["type"] = "function_call";
+    h["call_id"] = callId;
+    h["name"] = name;
+    h["arguments"] = argumentsJsonString; // JSON string
+    return h;
+}
+
+function make_tool_output_item(callId, output)
+{
+    let h = new Coll.Hashtable();
+    h["type"] = "function_call_output";
+    h["call_id"] = callId;
+    h["output"] = "" + output;
+    return h;
+}
+
+function run_cmd(command)
+{
+    let psi = new Diag.ProcessStartInfo();
+    psi.FileName = "cmd.exe";
+    psi.Arguments = "/c " + command;
+    psi.RedirectStandardOutput = true;
+    psi.RedirectStandardError = true;
+    psi.UseShellExecute = false;
+    psi.CreateNoWindow = true;
+
+    let p = new Diag.Process();
+    p.StartInfo = psi;
+    p.Start();
+
+    let stdout = p.StandardOutput.ReadToEnd();
+    let stderr = p.StandardError.ReadToEnd();
+    p.WaitForExit();
+
+    if(stdout != null && stdout != "") return stdout;
+    if(stderr != null && stderr != "") return stderr;
+    return "";
+}
+
+function dispatch(funcName, argsJsonString)
+{
+    if(funcName == "execute_cmd_command")
+    {
+        let doc = Json.JsonDocument.Parse(argsJsonString);
+        let cmd = doc.RootElement.GetProperty("command").GetString();
+        doc.Dispose();
+        return run_cmd(cmd);
+    }
+    return "Unknown tool: " + funcName;
+}
+
+
+function call_openai_async(useTools)
+{
+    return task {
+
+        ensure_http_client();
+        if(client == null)
+            return { ok:false, status:"NO_API_KEY", body:"" };
+
+        ensure_history();
+
+        let body = new Coll.Hashtable();
+        body["model"] = MODEL;
+        body["input"] = history;
+
+        if(useTools)
+        {
+            ensure_tools();
+            body["tools"] = tools;
+            body["tool_choice"] = "auto";
+        }
+
+        let jsonBody = Json.JsonSerializer.Serialize(body, body.GetType(), jsonOpt);
+        let content = new Http.StringContent(jsonBody, Text.Encoding.UTF8, "application/json");
+
+        // Start .NET Task (nicht awaiten)
+        let postTask = client.PostAsync(API_URL, content);
+
+        while(!postTask.IsCompleted)
+            yield;
+
+        if(postTask.IsFaulted)
+            return { ok:false, status:"EXCEPTION_POST", body:"" + postTask.Exception };
+
+        if(postTask.IsCanceled)
+            return { ok:false, status:"CANCELED_POST", body:"" };
+
+        let resp = postTask.Result;
+
+        let readTask = resp.Content.ReadAsStringAsync();
+
+        while(!readTask.IsCompleted)
+            yield;
+
+        if(readTask.IsFaulted)
+            return { ok:false, status:"EXCEPTION_READ", body:"" + readTask.Exception };
+
+        if(readTask.IsCanceled)
+            return { ok:false, status:"CANCELED_READ", body:"" };
+
+        let respBody = readTask.Result;
+
+        if(!resp.IsSuccessStatusCode)
+            return { ok:false, status:"" + resp.StatusCode, body:respBody };
+
+        return { ok:true, body:respBody };
+    };
+}
+
+function parse_response(respText)
+{
+    let result = new Coll.Hashtable();
+    result["text"] = "";
+    result["toolCalls"] = new Coll.ArrayList();
+
+    let doc = Json.JsonDocument.Parse(respText);
+    let root = doc.RootElement;
+
+    let output = root.GetProperty("output");
+    let sb = new Text.StringBuilder();
+
+    let e = output.EnumerateArray();
+    foreach (item in e)
+    {
+        let t = item.GetProperty("type").GetString();
+
+        if(t == "message")
+        {
+            let contentArr = item.GetProperty("content");
+            let ce = contentArr.EnumerateArray();
+            foreach (c in ce)
+            {
+                if(c.GetProperty("type").GetString() == "output_text")
+                {
+                    let s = c.GetProperty("text").GetString();
+                    if(s != null) sb.Append(s);
+                }
+            }
+        }
+
+        if(t == "function_call")
+        {
+            let tc = new Coll.Hashtable();
+            tc["call_id"] = item.GetProperty("call_id").GetString();
+            tc["name"] = item.GetProperty("name").GetString();
+            tc["arguments"] = item.GetProperty("arguments").GetString();
+            (result["toolCalls"]).Add(tc);
+        }
+    }
+
+    result["text"] = sb.ToString();
+    doc.Dispose();
+    return result;
+}
+
+// =====================
+// UI
+// =====================
+
+let form = new WinForms.Form();
+form.Text = "MiniJS OpenAI Chat + Tools UI";
+form.Width = 900;
+form.Height = 650;
+
+let logBox = new WinForms.TextBox();
+logBox.Multiline = true;
+logBox.ReadOnly = true;
+logBox.ScrollBars = WinForms.ScrollBars.Vertical;
+logBox.Dock = WinForms.DockStyle.Fill;
+logBox.Font = new Drawing.Font("Consolas", 10);
+form.Controls.Add(logBox);
+
+let bottom = new WinForms.Panel();
+bottom.Dock = WinForms.DockStyle.Bottom;
+bottom.Height = 110;
+form.Controls.Add(bottom);
+
+let statusLbl = new WinForms.Label();
+statusLbl.AutoSize = true;
+statusLbl.Left = 10;
+statusLbl.Top = 10;
+statusLbl.Text = "Ready.";
+bottom.Controls.Add(statusLbl);
+
+let input = new WinForms.TextBox();
+input.Multiline = true;
+input.Left = 10;
+input.Top = 35;
+input.Width = 680;
+input.Height = 60;
+input.Anchor = WinForms.AnchorStyles.Left | WinForms.AnchorStyles.Right | WinForms.AnchorStyles.Bottom;
+bottom.Controls.Add(input);
+
+let btnSend = new WinForms.Button();
+btnSend.Text = "Run";
+btnSend.Width = 170;
+btnSend.Height = 28;
+btnSend.Left = 710;
+btnSend.Top = 35;
+btnSend.Anchor = WinForms.AnchorStyles.Right | WinForms.AnchorStyles.Bottom;
+bottom.Controls.Add(btnSend);
+
+let btnReset = new WinForms.Button();
+btnReset.Text = "Reset Chat";
+btnReset.Width = 170;
+btnReset.Height = 28;
+btnReset.Left = 710;
+btnReset.Top = 67;
+btnReset.Anchor = WinForms.AnchorStyles.Right | WinForms.AnchorStyles.Bottom;
+bottom.Controls.Add(btnReset);
+
+function append_log(line)
+{
+    if(line == null) line = "";
+    uiAsync(form, function() {
+        logBox.AppendText(line + "\r\n");
+        logBox.SelectionStart = logBox.TextLength;
+        logBox.ScrollToCaret();
+    });
+}
+
+function set_status(s)
+{
+    uiAsync(form, function() {
+        statusLbl.Text = s;
+    });
+}
+
+function set_busy(isBusy)
+{
+    uiAsync(form, function() {
+        btnSend.Enabled = !isBusy;
+        btnReset.Enabled = !isBusy;
+        input.Enabled = !isBusy;
+    });
+}
+
+function shorten(s, maxLen)
+{
+    if(s == null) return "";
+    if(s.Length <= maxLen) return s;
+    return s.Substring(0, maxLen) + "\r\n...(truncated)...";
+}
+
+function run_cmd_ui(cmd)
+{
+    append_log("> " + cmd);
+    set_status("Running CMD...");
+    let out = run_cmd(cmd);
+    if(out != null && out.Trim() != "")
+        append_log(shorten(out.Trim(), 4000));
+    else
+        append_log("(no output)");
+}
+
+function chat_with_tools_ui_async(userText)
+{
+    return task {
+
+        ensure_history();
+
+        append_log("You: " + userText);
+        history.Add( make_message("user", userText) );
+
+        while(true)
+        {
+            set_status("Calling OpenAI...");
+            append_log("[debug] sending request...");
+
+            let res = await call_openai_async(true);
+
+            if(!res.ok)
+            {
+                append_log("");
+                append_log("[HTTP/NET ERROR] " + res.status);
+                append_log(shorten(res.body, 4000));
+                return;
+            }
+
+            append_log("[debug] response received.");
+
+            let parsed = parse_response(res.body);
+            let toolCalls = parsed["toolCalls"];
+
+            if(toolCalls.Count > 0)
+            {
+                foreach (tc in toolCalls)
+                {
+                    let callId = tc["call_id"];
+                    let name = tc["name"];
+                    let args = tc["arguments"];
+
+                    append_log("");
+                    append_log("[TOOL CALL] " + name + " " + args);
+
+                    history.Add( make_tool_call_item(callId, name, args) );
+
+                    set_status("Running tool: " + name + " ...");
+                    let out = dispatch(name, args);
+
+                    append_log("[TOOL OUTPUT]");
+                    append_log(shorten("" + out, 4000));
+
+                    history.Add( make_tool_output_item(callId, out) );
+                }
+
+                continue; // follow-up turn
+            }
+
+            let text = parsed["text"];
+            append_log("");
+
+            if(text != null && text != "")
+            {
+                append_log("Assistant: " + text);
+                history.Add( make_message("assistant", text) );
+            }
+            else
+            {
+                append_log("Assistant: (no text output)");
+            }
+
+            return;
+        }
+    };
+}
+
+function handle_line_async(line)
+{
+    return task {
+
+        if(line == null) return;
+        line = line.Trim();
+        if(line == "") return;
+
+        if(line == "exit")
+        {
+            uiAsync(form, function() { form.Close(); });
+            return;
+        }
+
+        // "chat ..." => OpenAI, sonst => CMD
+        if(line.StartsWith("chat"))
+        {
+            let q = line.Substring(4).Trim();
+            if(q == "") q = "Hallo!";
+            await chat_with_tools_ui_async(q);
+            return;
+        }
+
+        run_cmd_ui(line);
+    };
+}
+
+btnSend.Click = function()
+{
+    let line = input.Text;
+    input.Text = "";
+
+    set_busy(true);
+    set_status("Working...");
+
+    task {
+        await handle_line_async(line);
+        set_status("Ready.");
+        set_busy(false);
+    };
+};
+
+btnReset.Click = function()
+{
+    history = null;
+    tools = null;
+
+    ui(form, function() {
+        logBox.Clear();
+    });
+
+    ensure_history();
+    append_log("System: Chat zurückgesetzt.");
+    append_log("Benutze 'chat <text>' für OpenAI oder CMD-Befehle direkt.");
+    set_status("Ready.");
+};
+
+form.Shown = function()
+{
+    ensure_http_client();
+    ensure_history();
+
+    append_log("Ready. Beispiele:");
+    append_log("  chat Erkläre mir ipconfig");
+    append_log("  dir");
+    append_log("  exit");
+};
+
+form.ShowDialog();
 ```
