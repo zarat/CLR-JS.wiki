@@ -1,7 +1,8 @@
 ```Javascript
 // 1. blockiert
 let result = LangeOperationAsync(1).Result;
-
+```
+```Javascript
 // 2. blockiert nicht
 let t = Test.LangeOperationAsync(3);
 while(!t.IsCompleted)
@@ -10,7 +11,8 @@ while(!t.IsCompleted)
 } 
 await t;             
 print(t.Result);
-
+```
+```Javascript
 // 3. Da sselbe wie 2 aber als Statement expression
 let result = null;
 task {
@@ -75,20 +77,6 @@ while(true) {
 }
 ```
 
-Tasks als Expressions
-```Javascript
-let t = task {
-    // eigener Block im Background
-    let x = 21;
-    return x * 2;        // optional
-};
-
-print(await t);          // -> 42
-
-task {
-    print("fire and forget");
-};
-```
 
 Stats
 ```Javascript
