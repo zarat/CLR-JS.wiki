@@ -50,12 +50,16 @@ print(sum);
 
 let arr = [2,4,6];
 foreach(el in arr) {
-	print(el);
+    print(el);
 }
 
-let obj = { a: 1, b: 2, c: 3};
+let obj = { 
+    a: 1, 
+    b: 2, 
+    c: 3
+};
 foreach(k, v in obj) {
-	print(k + " -> " + v);
+    print(k + " -> " + v);
 }
 ```
 
