@@ -252,46 +252,40 @@ print(result);
 
 ## Concurrency
 
-Einen Task starten
-```Javascript
-let t = task {
-  let x = 21;
-  return x * 2;
-};
-print(await t); // 42
-```
-oder als Expression
-```Javascript
-let t = task doWork(1000);
-join t;
-```
-Task Stats (JSTask ist CLR)
-```Javascript
-let t = task { return 123; }
-print(t.IsCompleted);
-print(await t);
-```
-yield; macht Thread.Sleep(1) -> nützlich in Poll-Loops
-```Javascript
-while(!t.IsCompleted) { yield; }
-```
 lock
 * lock("name") ist ein named lock
 * lock(obj) sperrt auf dem Objekt
 * primitives sind verboten (lock(1) -> error)
+
 ```Javascript
 let c = 0;
-task { lock("g"){ c += 1; } };
-task { lock("g"){ c += 1; } };
 
-while(true){
-  lock("g"){
-    if(c >= 2) break;
-  }
-  yield;
+task 
+{ 
+    lock("g") 
+    { 
+        c += 1; 
+    } 
+};
+task 
+{ 
+    lock("g") 
+    { 
+        c += 1; 
+    } 
+};
+
+while(true)
+{
+    lock("g")
+    {
+      if(c >= 2) break;
+    }
+    yield;
 }
 ```
-Task-Limit
+
+Task-Limit prüfen/setzen
 ```Javascript
 print(taskStats());      // {MaxConcurrency:..., QueueLimit:..., Queued:...}
 
