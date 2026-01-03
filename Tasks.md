@@ -1,8 +1,8 @@
 ```Javascript
-// blockiert
+// 1. blockiert
 let result = LangeOperationAsync(1).Result;
 
-// blockiert nicht
+// 2. blockiert nicht
 let t = Test.LangeOperationAsync(3);
 while(!t.IsCompleted)
 {	
@@ -11,7 +11,7 @@ while(!t.IsCompleted)
 await t;             
 print(t.Result);
 
-// 
+// 3. Da sselbe wie 2 aber als Statement expression
 let result = null;
 task {
 	let tmp = Test.LangeOperationAsync(2);
