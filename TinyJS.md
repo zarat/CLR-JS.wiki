@@ -8,6 +8,8 @@ Ein Interpreter im Interpreter
 // - forward declared (hoisting) function + class declarations
 // - for(...) and foreach(... in ...)
 // - IMPORTANT: foreach FIX: kein Items/Props/Order Zugriff mehr (verhindert Host-C# Crash)
+import System.Collections as Coll;
+import System.Text.Json as Json;
 
 let hostPrint = print;
 
@@ -1221,6 +1223,217 @@ function evalExpr(n, env) {
     return null;
 }
 
+
+function isArrayLike(v) {
+    if (v == null) return false;
+    if (isString(v)) return false;
+
+    // hat v.length und ist numerisch?
+    let ln = v.length;
+    if (ln == null) return false;
+    let n = toNumber(ln);
+    return (n == n);
+}
+
+function toClrArray(a) {
+    let list = new Coll.ArrayList();
+    if (a == null) return list;
+
+    let ln = toNumber(a.length);
+    let i = 0;
+    while (i < ln) {
+        list.Add(toClr(a[i]));
+        i = i + 1;
+    }
+    return list;
+}
+
+function toClrArray(a) {
+    let list = new Coll.ArrayList();
+    if (a == null) return list;
+
+    let ln = toNumber(a.length);
+    let i = 0;
+    while (i < ln) {
+        list.Add(toClr(a[i]));
+        i = i + 1;
+    }
+    return list;
+}
+
+function toClr(v) {
+    if (v == null) return null;
+    if (v == true || v == false) return v;
+
+    if (isString(v)) return "" + v;
+
+    // number?
+    if (eqs(strictType(v), "number")) return toNumber(v);
+
+    // AST node? (WICHTIG: vor allem anderen!)
+    if (v.type != null) return toClrNode(v);
+
+    // descriptor: field/method/pair (kommt in fields/methods/pairs vor)
+    if (v.k != null || v.v != null) {
+        let hp = new Coll.Hashtable();
+        hp["k"] = toClr(v.k);
+        hp["v"] = toClr(v.v);
+        return hp;
+    }
+
+    if (v.name != null || v.params != null || v.body != null || v.init != null) {
+        let hd = new Coll.Hashtable();
+        if (v.name != null) hd["name"] = "" + v.name;
+
+        if (v.init != null) hd["init"] = toClr(v.init);
+        else if (v.name != null) hd["init"] = null; // optional: init explizit zeigen
+
+        if (v.params != null) hd["params"] = toClrArray(v.params);
+        if (v.body != null) hd["body"] = toClr(v.body);
+
+        return hd;
+    }
+
+    // unbekannt -> als String dumpen (verhindert null/array-fehler)
+    return "" + v;
+}
+
+function toClrNode(n) {
+    let h = new Coll.Hashtable();
+    h["type"] = "" + n.type;
+
+    // Statements
+    if (eqs(n.type, "Program")) { h["body"] = toClrArray(n.body); return h; }
+    if (eqs(n.type, "Block"))   { h["body"] = toClrArray(n.body); return h; }
+
+    if (eqs(n.type, "VarDecl")) {
+        h["kind"] = "" + n.kind;
+        h["name"] = "" + n.name;
+        h["init"] = toClr(n.init);
+        return h;
+    }
+
+    if (eqs(n.type, "FuncDecl")) {
+        h["name"] = "" + n.name;
+        h["params"] = toClrArray(n.params);
+        h["body"] = toClr(n.body);
+        return h;
+    }
+
+    if (eqs(n.type, "ClassDecl")) {
+        h["name"] = "" + n.name;
+        h["fields"] = toClrArray(n.fields);
+        h["methods"] = toClrArray(n.methods);
+        return h;
+    }
+
+    if (eqs(n.type, "Return")) {
+        h["value"] = toClr(n.value);
+        return h;
+    }
+
+    if (eqs(n.type, "If")) {
+        h["cond"] = toClr(n.cond);
+        h["thenS"] = toClr(n.thenS);
+        h["elseS"] = toClr(n.elseS);
+        return h;
+    }
+
+    if (eqs(n.type, "While")) {
+        h["cond"] = toClr(n.cond);
+        h["body"] = toClr(n.body);
+        return h;
+    }
+
+    if (eqs(n.type, "For")) {
+        h["init"] = toClr(n.init);
+        h["cond"] = toClr(n.cond);
+        h["post"] = toClr(n.post);
+        h["body"] = toClr(n.body);
+        return h;
+    }
+
+    if (eqs(n.type, "Foreach")) {
+        h["v1"] = "" + n.v1;
+
+        let v2s = null;
+        if (n.v2 != null) v2s = "" + n.v2;
+        h["v2"] = v2s;
+
+        h["iterable"] = toClr(n.iterable);
+        h["body"] = toClr(n.body);
+        return h;
+    }
+
+    if (eqs(n.type, "ExprStmt")) {
+        h["expr"] = toClr(n.expr);
+        return h;
+    }
+
+    if (eqs(n.type, "Break")) return h;
+    if (eqs(n.type, "Continue")) return h;
+
+    // Expressions
+    if (eqs(n.type, "Literal")) { h["value"] = toClr(n.value); return h; }
+    if (eqs(n.type, "Var"))     { h["name"] = "" + n.name; return h; }
+
+    if (eqs(n.type, "FuncExpr")) {
+        h["name"] = "" + n.name;
+        h["params"] = toClrArray(n.params);
+        h["body"] = toClr(n.body);
+        return h;
+    }
+
+    if (eqs(n.type, "ArrayLit"))  { h["elems"] = toClrArray(n.elems); return h; }
+    if (eqs(n.type, "ObjectLit")) { h["pairs"] = toClrArray(n.pairs); return h; }
+
+    if (eqs(n.type, "Unary")) {
+        h["op"] = "" + n.op;
+        h["right"] = toClr(n.right);
+        return h;
+    }
+
+    if (eqs(n.type, "New")) {
+        h["parts"] = toClrArray(n.parts);
+        h["args"] = toClrArray(n.args);
+        return h;
+    }
+
+    if (eqs(n.type, "Binary")) {
+        h["op"] = "" + n.op;
+        h["left"] = toClr(n.left);
+        h["right"] = toClr(n.right);
+        return h;
+    }
+
+    if (eqs(n.type, "Member")) {
+        h["obj"] = toClr(n.obj);
+        h["prop"] = "" + n.prop;
+        return h;
+    }
+
+    if (eqs(n.type, "Index")) {
+        h["obj"] = toClr(n.obj);
+        h["index"] = toClr(n.index);
+        return h;
+    }
+
+    if (eqs(n.type, "Assign")) {
+        h["left"] = toClr(n.left);
+        h["right"] = toClr(n.right);
+        return h;
+    }
+
+    if (eqs(n.type, "Call")) {
+        h["callee"] = toClr(n.callee);
+        h["args"] = toClrArray(n.args);
+        return h;
+    }
+
+    // fallback
+    return h;
+}
+
 // ---------- public API ----------
 function runTinyJS(code) {
     TINY_OK = true;
@@ -1233,6 +1446,14 @@ function runTinyJS(code) {
     let ast = parse(code);
     if (!ok()) { hostPrint("TinyJS: " + TINY_ERR); return null; }
 
+    // AST -> CLR (Hashtable/ArrayList) -> JSON
+    let clrAst = toClr(ast);
+
+    let opts = new Json.JsonSerializerOptions();
+    opts.WriteIndented = true;
+
+    hostPrint(Json.JsonSerializer.Serialize(clrAst, clrAst.GetType(), opts));
+	
     let g = makeEnv(null);
 
     envDeclare(g, "print", {
@@ -1248,7 +1469,8 @@ function runTinyJS(code) {
             return null;
         }
     });
-
+	
+	
     let r = exec(ast, g);
 
     if (!ok()) { hostPrint("TinyJS: " + TINY_ERR); return null; }
