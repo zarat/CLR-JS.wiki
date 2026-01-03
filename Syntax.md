@@ -38,6 +38,8 @@ print(x);   // 1
 # Kontrollstrukturen
 ```Javascript
 let a = 7;
+
+// if else
 if (a < 10) 
 {
     print("small"); 
@@ -47,6 +49,7 @@ else
     print("big");
 }
 
+// while
 let i = 0;
 while(i < 3) 
 { 
@@ -54,6 +57,7 @@ while(i < 3)
     i++; 
 }
 
+// for
 let sum = 0;
 for(let k = 0; k < 5; k++) 
 {
@@ -61,6 +65,7 @@ for(let k = 0; k < 5; k++)
 }
 print(sum);
 
+// foreach
 let arr = [2,4,6];
 foreach(el in arr) 
 {
