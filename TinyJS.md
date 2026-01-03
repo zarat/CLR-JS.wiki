@@ -1270,13 +1270,13 @@ runTinyJS(code);
 hello.txt
 ```Javascript
 class Pet {
-  var name;
+  var name
   constructor(name) { this.name = name; }
 }
 
 class Owner {
-  var name;
-  var pets = [];         
+  var name
+  var pets = []         
   constructor(name) { this.name = name; }
 }
 
@@ -1285,4 +1285,18 @@ let manuel = new Owner("Manuel");
 manuel.pets[manuel.pets.length] = new Pet("Jango");
 
 print(manuel.pets[manuel.pets.length - 1].name);
+
+for (let i = 0; i < 30; i = i + 1) {
+    print(i);
+}
+
+var arr = [1,2,3];
+foreach(v in arr) {
+	print(v);
+}
+
+var obj = { "a": 1, "b": 2, "c": 3 };
+foreach(k, v in obj) {
+	print(v);
+}
 ```
