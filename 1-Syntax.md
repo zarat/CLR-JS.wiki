@@ -208,7 +208,7 @@ btn.Click = function(sender, e) {
 * this innerhalb der Handler-Function ist ebenfalls sender
 * Event entfernen: btn.Click = null;
 
-# Concurrency
+# Threading
 
 ```Javascript
 // 1. Ruft man direkt die Eigenschaft Result ab blockiert der Task bis das Result da ist.
