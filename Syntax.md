@@ -109,6 +109,23 @@ btn.Text = "OK";
 btn.Width = 120;
 btn.Height = 30;
 ```
+Crypto
+```javascript
+import System.Security.Cryptography as Crypto;
+
+let rsa = Crypto.RSA.Create();
+rsa.KeySize = 2048;
+
+let pubkey = rsa.ExportRSAPublicKey();
+let pub = System.Convert.ToBase64String(pubkey);
+
+System.Console.WriteLine("Public Key: " + pub + "\n");
+
+let privkey = rsa.ExportRSAPrivateKey();
+let priv = System.Convert.ToBase64String(privkey);
+
+System.Console.WriteLine("Private Key: " + priv);
+```
 
 # Events
 Events über Zuweisung setzen
