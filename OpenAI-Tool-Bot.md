@@ -1184,7 +1184,8 @@ class MiniJsChatToolsApp
         this.input.Width = 680;
         this.input.Height = 60;
         this.input.Anchor = WinForms.AnchorStyles.Left | WinForms.AnchorStyles.Right | WinForms.AnchorStyles.Bottom;
-        this.bottom.Controls.Add(this.input);
+
+		this.bottom.Controls.Add(this.input);
 
         this.btnSend = new WinForms.Button();
         this.btnSend.Text = "Run";
@@ -1373,6 +1374,16 @@ class MiniJsChatToolsApp
     wire_events()
     {
         let self = this;
+		
+		// ENTER => wie Button-Klick
+		self.input.KeyDown = function(sender, e)
+		{
+			if(e.KeyCode.ToString() == "Enter" && !e.Shift)
+			{
+				e.SuppressKeyPress = true; // verhindert Zeilenumbruch/Beep
+				self.btnSend.PerformClick(); // triggert Click-Handler
+			}
+		};
 
         self.btnSend.Click = function()
         {
