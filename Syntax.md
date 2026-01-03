@@ -140,7 +140,7 @@ let pub = Conv.ToBase64String(pubkey);
 
 Console.WriteLine("Public Key: " + pub);
 
-let privkey = rsa.ExportRSAPublicKey();
+let privkey = rsa.ExportRSAPrivateKey();
 let priv = Conv.ToBase64String(privkey);
 
 Console.WriteLine("Private Key: " + priv);
