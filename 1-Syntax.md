@@ -97,12 +97,36 @@ print(f(5)); // 15
 
 # Klassen
 ```Javascript
-class Test {
-  constructor(v) { this.value = v; }
-  mul(k) { return this.value * k; }
+class Test 
+{
+	mul(val1, val2) 
+	{ 
+		return val1 * val2; 
+	}
 }
-let t = new Test(3.14159);
-print(t.mul(2));
+
+let t = new Test();
+
+let result = t.mul(2, 3);
+```
+
+Konstruktor
+```Javascript
+class Test 
+{
+	constructor(val) 
+	{
+		this.val = val;
+	}
+	mul(val) 
+	{ 
+		return this.val * val; 
+	}
+}
+
+let t = new Test(2);
+
+let result = t.mul(3);
 ```
 
 # CLR Interop
