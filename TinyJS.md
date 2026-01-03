@@ -1,5 +1,6 @@
 Ein Interpreter im Interpreter
 ```Javascript
+// TinyJS-in-MiniJS (FULL)
 // - Arrays: [ ... ]
 // - Objects: { a: 1, "b": 2, c: function(){} }
 // - Function expressions: function(...) { ... }
@@ -1261,7 +1262,7 @@ function runTinyJS(code) {
     return r;
 }
 
-// ---- DEMO ----
+// ---- RUN FILE ----
 let code = readfile("hello.txt");
 runTinyJS(code);
 ```
