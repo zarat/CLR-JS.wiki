@@ -1,12 +1,5 @@
 Ein Interpreter im Interpreter
 ```Javascript
-// TinyJS-in-MiniJS (erweitert)
-// ✅ Klassen, new, this
-// ✅ forward-declared (hoisted) function + class declarations
-// ✅ kein throw, kein ?:, kein is, kein in
-// ✅ robust: keine GetType()-Abhängigkeit für Numbers/Strings
-//
-// TinyJS-Subset (aktuell):
 // Statements: let/var, function, class, return, if/else, while, break, continue, expr;
 // Expr: literals, vars, this, (), new, + - * / %, < <= > >=, == !=, === !==, && ||, ! - +,
 //       calls, member, index, assignment (=)
