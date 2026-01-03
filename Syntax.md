@@ -41,14 +41,14 @@ print(x);   // 1
 let a = 7;
 
 // if prüft ob eine oder mehrere Bedingungen wahr sind
-// Dieser Befehl wird nur ausgeführt wenn die Bedingung (a < 10)  wahr ist
+// Der Befehl in den Klammern {} wird nur ausgeführt wenn die Bedingung (a < 10)  wahr ist
 if (a < 10) 
 {
     print("small"); 
 } 
 
 // Ein if Statement kann mit einem else Statement verknüpft werden
-// Der Befehl im else {} Block wird nur ausgeführt wenn die Bedingung falsch ist
+// Der Befehl in den Klammern {} im else Block wird nur ausgeführt wenn die Bedingung falsch ist
 if (a < 10) 
 {
     print("small"); 
