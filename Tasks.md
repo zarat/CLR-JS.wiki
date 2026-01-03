@@ -1,3 +1,9 @@
+```Javascript
+let t = LangeOperationAsync(10);
+await t;                 
+let x = t.Result;   
+```
+
 2 Tasks asynchron im Hintergrund ausführen.
 ```Javascript
 let done = 0;
