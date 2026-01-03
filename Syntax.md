@@ -145,6 +145,33 @@ let priv = Conv.ToBase64String(privkey);
 
 Console.WriteLine("Private Key: " + priv);
 ```
+CsvHelper aus DLL laden
+```Javascript
+loadDll("CsvHelper.dll");   // oder loadDll("CsvHelper")
+
+import CsvHelper as Csv;
+import CsvHelper.Configuration as Cfg;
+import System.IO as IO;
+import System.Globalization as GI;
+
+let sw = new IO.StreamWriter("out.csv");
+
+let config = new Cfg.CsvConfiguration(GI.CultureInfo.InvariantCulture);
+config.Delimiter = ";";
+
+let csv = new Csv.CsvWriter(sw, config);
+
+csv.WriteField("Name");
+csv.WriteField("Value");
+csv.NextRecord();
+
+csv.WriteField("A");
+csv.WriteField("1");
+csv.NextRecord();
+
+csv.Dispose();
+sw.Dispose();
+```
 
 # Events
 Events über Zuweisung setzen
