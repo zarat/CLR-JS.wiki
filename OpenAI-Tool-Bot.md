@@ -15,32 +15,45 @@ let history;   // ArrayList (items: Hashtable)
 let tools;     // ArrayList (items: Hashtable)
 let jsonOpt;   // JsonSerializerOptions
 
-function ensure_http_client() {
-	if(client != null) return;
+function ensure_http_client() 
+{
+	
+	if(client != null) 
+		return;
 
 	let apiKey = Sys.Environment.GetEnvironmentVariable("OPENAI_API_KEY");
-	if(apiKey == null || apiKey.Trim() == "") {
+	
+	if(apiKey == null || apiKey.Trim() == "") 
+	{
 		Sys.Console.WriteLine("OPENAI_API_KEY is not set.");
 		return;
 	}
 
 	client = new Http.HttpClient();
 	client.Timeout = Sys.TimeSpan.FromMinutes(10);
-	client.DefaultRequestHeaders.Authorization =
-		new Headers.AuthenticationHeaderValue("Bearer", apiKey);
+	client.DefaultRequestHeaders.Authorization = new Headers.AuthenticationHeaderValue("Bearer", apiKey);
 
 	jsonOpt = new Json.JsonSerializerOptions();
 	jsonOpt.WriteIndented = false;
+	
 }
 
-function ensure_history() {
-	if(history != null) return;
+function ensure_history() 
+{
+	
+	if(history != null) 
+		return;
+	
 	history = new Coll.ArrayList();
 	history.Add( make_message("system", "Du bist ein hilfreicher Chatbot") );
+	
 }
 
-function ensure_tools() {
-	if(tools != null) return;
+function ensure_tools() 
+{
+	
+	if(tools != null) 
+		return;
 
 	tools = new Coll.ArrayList();
 
@@ -66,33 +79,45 @@ function ensure_tools() {
 	tool["strict"] = true;
 
 	tools.Add(tool);
+	
 }
 
-function make_message(role, content) {
+function make_message(role, content) 
+{
+	
 	let h = new Coll.Hashtable();
 	h["role"] = role;
 	h["content"] = content;
 	return h;
+	
 }
 
-function make_tool_call_item(callId, name, argumentsJsonString) {
+function make_tool_call_item(callId, name, argumentsJsonString) 
+{
+	
 	let h = new Coll.Hashtable();
 	h["type"] = "function_call";
 	h["call_id"] = callId;
 	h["name"] = name;
 	h["arguments"] = argumentsJsonString; // JSON string
 	return h;
+	
 }
 
-function make_tool_output_item(callId, output) {
+function make_tool_output_item(callId, output) 
+{
+	
 	let h = new Coll.Hashtable();
 	h["type"] = "function_call_output";
 	h["call_id"] = callId;
 	h["output"] = "" + output;
 	return h;
+	
 }
 
-function run_cmd(command) {
+function run_cmd(command) 
+{
+	
 	let psi = new Diag.ProcessStartInfo();
 	psi.FileName = "cmd.exe";
 	psi.Arguments = "/c " + command;
@@ -112,21 +137,32 @@ function run_cmd(command) {
 	if(stdout != null && stdout != "") return stdout;
 	if(stderr != null && stderr != "") return stderr;
 	return "";
+	
 }
 
-function dispatch(funcName, argsJsonString) {
-	if(funcName == "execute_cmd_command") {
+function dispatch(funcName, argsJsonString) 
+{
+	
+	if(funcName == "execute_cmd_command") 
+	{
+		
 		let doc = Json.JsonDocument.Parse(argsJsonString);
 		let cmd = doc.RootElement.GetProperty("command").GetString();
 		doc.Dispose();
 		return run_cmd(cmd);
+		
 	}
 	return "Unknown tool: " + funcName;
+	
 }
 
-function call_openai(useTools) {
+function call_openai(useTools) 
+{
+	
 	ensure_http_client();
-	if(client == null) return { ok:false, status:"NO_API_KEY", body:"" };
+	
+	if(client == null) 
+		return { ok:false, status:"NO_API_KEY", body:"" };
 
 	ensure_history();
 
@@ -134,7 +170,8 @@ function call_openai(useTools) {
 	body["model"] = MODEL;
 	body["input"] = history;
 
-	if(useTools) {
+	if(useTools) 
+	{
 		ensure_tools();
 		body["tools"] = tools;
 		body["tool_choice"] = "auto";
@@ -151,9 +188,12 @@ function call_openai(useTools) {
 		return { ok:false, status:"" + resp.StatusCode, body:respBody };
 
 	return { ok:true, body:respBody };
+	
 }
 
-function parse_response(respText) {
+function parse_response(respText) 
+{
+	
 	let result = new Coll.Hashtable();
 	result["text"] = "";
 	result["toolCalls"] = new Coll.ArrayList();
@@ -165,22 +205,27 @@ function parse_response(respText) {
 	let sb = new Text.StringBuilder();
 
 	let e = output.EnumerateArray();
-	foreach (item in e) {
+	foreach (item in e) 
+	{
 
 		let t = item.GetProperty("type").GetString();
 
-		if(t == "message") {
+		if(t == "message") 
+		{
 			let contentArr = item.GetProperty("content");
 			let ce = contentArr.EnumerateArray();
-			foreach (c in ce) {
-				if(c.GetProperty("type").GetString() == "output_text") {
+			foreach (c in ce) 
+			{
+				if(c.GetProperty("type").GetString() == "output_text") 
+				{
 					let s = c.GetProperty("text").GetString();
 					if(s != null) sb.Append(s);
 				}
 			}
 		}
 
-		if(t == "function_call") {
+		if(t == "function_call") 
+		{
 			let tc = new Coll.Hashtable();
 			tc["call_id"] = item.GetProperty("call_id").GetString();
 			tc["name"] = item.GetProperty("name").GetString();
@@ -192,13 +237,18 @@ function parse_response(respText) {
 	result["text"] = sb.ToString();
 	doc.Dispose();
 	return result;
+	
 }
 
-function chat_with_tools(userText) {
+function chat_with_tools(userText) 
+{
+	
 	ensure_history();
+	
 	history.Add( make_message("user", userText) );
 
-	while(true) {
+	while(true) 
+	{
 
 		let res = call_openai(true);
 		if(!res.ok) {
@@ -210,9 +260,12 @@ function chat_with_tools(userText) {
 		let parsed = parse_response(res.body);
 		let toolCalls = parsed["toolCalls"];
 
-		if(toolCalls.Count > 0) {
+		if(toolCalls.Count > 0) 
+		{
 
-			foreach (tc in toolCalls) {
+			foreach (tc in toolCalls) 
+			{
+				
 				let callId = tc["call_id"];
 				let name = tc["name"];
 				let args = tc["arguments"];
@@ -225,6 +278,7 @@ function chat_with_tools(userText) {
 				let out = dispatch(name, args);
 
 				history.Add( make_tool_output_item(callId, out) );
+				
 			}
 
 			continue; // follow-up turn
@@ -240,15 +294,21 @@ function chat_with_tools(userText) {
 
 		return;
 	}
+	
 }
 
-function main() {
+function main() 
+{
+	
 	ensure_http_client();
-	if(client == null) return;
+	if(client == null) 
+		return;
 
 	ensure_history();
 
-	while(true) {
+	while(true) 
+	{
+		
 		Sys.Console.Write("> ");
 		let line = read();
 		if(line == null) break;
@@ -258,14 +318,16 @@ function main() {
 
 		if(line == "exit") break;
 
-		if(line.StartsWith("chat")) {
+		if(line.StartsWith("chat")) 
+		{
 			let q = line.Substring(4).Trim();
 			chat_with_tools(q);
 			continue;
 		}
 
 		let out = run_cmd(line);
-		if(out != null) Sys.Console.WriteLine(out.Trim());
+		if(out != null) 
+			Sys.Console.WriteLine(out.Trim());
 	}
 }
 
