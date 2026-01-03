@@ -18,7 +18,6 @@ print(obj.a);
 ```
 
 # Variablen und Blöcke
-let und var existieren beide, im Interpreter aktuell block-scoped (weil {...} ein neues Env erzeugt).
 ```Javascript
 let x = 1;
 {
@@ -39,16 +38,6 @@ print(x);   // 1
 # Kontrollstrukturen
 ```Javascript
 let a = 7;
-
-// if prüft ob eine oder mehrere Bedingungen wahr sind
-// Der Befehl in den Klammern {} wird nur ausgeführt wenn die Bedingung (a < 10)  wahr ist
-if (a < 10) 
-{
-    print("small"); 
-} 
-
-// Ein if Statement kann mit einem else Statement verknüpft werden
-// Der Befehl in den Klammern {} im else Block wird nur ausgeführt wenn die Bedingung falsch ist
 if (a < 10) 
 {
     print("small"); 
@@ -59,14 +48,22 @@ else
 }
 
 let i = 0;
-while(i < 3) { print(i); i++; }
+while(i < 3) 
+{ 
+    print(i); 
+    i++; 
+}
 
 let sum = 0;
-for(let k=0; k<5; k++) sum += k;
+for(let k = 0; k < 5; k++) 
+{
+    sum += k;
+}
 print(sum);
 
 let arr = [2,4,6];
-foreach(el in arr) {
+foreach(el in arr) 
+{
     print(el);
 }
 
@@ -75,7 +72,8 @@ let obj = {
     b: 2, 
     c: 3
 };
-foreach(k, v in obj) {
+foreach(k, v in obj) 
+{
     print(k + " -> " + v);
 }
 ```
