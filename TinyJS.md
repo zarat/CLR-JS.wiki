@@ -1,10 +1,18 @@
 Ein Interpreter im Interpreter
 ```Javascript
-//  Statements: let/var, function, return, if/else, while, break, continue, expr;
-//  Expr: literals, vars, (), + - * / %, < <= > >=, == !=, && ||, ! - +, calls, member, index, assignment (=)
+// TinyJS-in-MiniJS (erweitert)
+// ✅ Klassen, new, this
+// ✅ forward-declared (hoisted) function + class declarations
+// ✅ kein throw, kein ?:, kein is, kein in
+// ✅ robust: keine GetType()-Abhängigkeit für Numbers/Strings
+//
+// TinyJS-Subset (aktuell):
+// Statements: let/var, function, class, return, if/else, while, break, continue, expr;
+// Expr: literals, vars, this, (), new, + - * / %, < <= > >=, == !=, === !==, && ||, ! - +,
+//       calls, member, index, assignment (=)
 //
 // Usage:
-//   runTinyJS("let x=3; while(x>0){ print(x); x=x-1; } print(\"done\");");
+//   runTinyJS("class A{ constructor(x){ this.x=x; } } let a=new A(5); print(a.x);");
 
 let hostPrint = print;
 
@@ -17,15 +25,15 @@ function fail(msg) {
         TINY_ERR = msg;
     }
 }
-
 function ok() { return TINY_OK; }
 
-// String equals by value (wichtig, falls irgendwo noch ref-semantik)
+// String equals by value
 function eqs(a, b) {
     if (a == null) return b == null;
     return a.Equals(b);
 }
 
+// robust string test ohne Reflection:
 // nur bei Strings gilt: ("" + v) == v
 function isString(v) {
     if (v == null) return false;
@@ -37,7 +45,6 @@ function ch(src, i) {
     if (i < 0 || i >= n) return "\0";
     return src.Substring(i, 1);
 }
-
 function toChar(c1) { return System.Convert.ToChar(c1); }
 
 function isWs(c) { return System.Char.IsWhiteSpace(toChar(c)); }
@@ -49,8 +56,7 @@ function isIdent(c) { return isIdentStart(c) || isDigit(c); }
 
 function digitVal(c) { return System.Convert.ToInt32(toChar(c)) - 48; }
 
-// simple number parser: [ws][+/-]?digits[.digits][ws]
-// gibt NaN (0/0) zurück, wenn ungültig
+// number parser: [ws][+/-]?digits[.digits][ws]  -> NaN (0/0) wenn ungültig
 function parseNumStr(s) {
     if (s == null) return 0 / 0;
     let i = 0; let n = s.Length;
@@ -88,8 +94,6 @@ function toNumber(v) {
     if (v == null) return 0;
     if (v == true) return 1;
     if (v == false) return 0;
-
-    // robust: stringify -> parse
     return parseNumStr("" + v);
 }
 
@@ -102,16 +106,66 @@ function isTruthy(v) {
     if (v == null) return false;
     if (v == false) return false;
 
-    // JS-like: NaN ist falsy (NaN ist das einzige, das ungleich sich selbst ist)
+    // JS-like: NaN ist falsy
     if (v != v) return false;
 
     if (isString(v)) return !eqs(v, "");
 
     let n = toNumber(v);
-    // wenn nicht numerisch (NaN), dann ist es ein "Object" => truthy
+    // nicht numerisch => object => truthy
     if (n != n) return true;
 
     return n != 0;
+}
+
+// JS-ish types für === / !==
+function strictType(v) {
+    if (v == null) return "null";
+    if (v == true || v == false) return "bool";
+    if (isString(v)) return "string";
+
+    let n = parseNumStr("" + v);
+    if (n == n) return "number";
+
+    return "object";
+}
+
+function strictEq(a, b) {
+    let ta = strictType(a);
+    let tb = strictType(b);
+    if (!eqs(ta, tb)) return false;
+
+    if (eqs(ta, "null")) return true;
+    if (eqs(ta, "bool")) return a == b;
+    if (eqs(ta, "string")) return eqs(a, b);
+    if (eqs(ta, "number")) return toNumber(a) == toNumber(b);
+
+    // object => referenz
+    return a == b;
+}
+
+// loose-ish equality für ==
+function looseEq(a, b) {
+    if (a == null && b == null) return true;
+
+    let ta = strictType(a);
+    let tb = strictType(b);
+
+    if (eqs(ta, tb)) {
+        if (eqs(ta, "string")) return eqs(a, b);
+        if (eqs(ta, "number")) return toNumber(a) == toNumber(b);
+        return a == b;
+    }
+
+    // number <-> string
+    if ((eqs(ta, "number") && eqs(tb, "string")) || (eqs(ta, "string") && eqs(tb, "number")))
+        return toNumber(a) == toNumber(b);
+
+    // bool converts to number
+    if (eqs(ta, "bool")) return looseEq(toNumber(a), b);
+    if (eqs(tb, "bool")) return looseEq(a, toNumber(b));
+
+    return false;
 }
 
 function signal(kind, value) { return { kind: kind, value: value }; }
@@ -120,7 +174,7 @@ function isSignal(x) {
     return eqs(x.kind, "return") || eqs(x.kind, "break") || eqs(x.kind, "continue");
 }
 
-// ---------- Lexer ----------
+// ---------- TinyJS Lexer ----------
 function lex(src) {
     let i = 0;
     let n = src.Length;
@@ -205,11 +259,20 @@ function lex(src) {
 
             if (eqs(s3, "let") || eqs(s3, "var") || eqs(s3, "function") || eqs(s3, "return") ||
                 eqs(s3, "if") || eqs(s3, "else") || eqs(s3, "while") || eqs(s3, "break") || eqs(s3, "continue") ||
-                eqs(s3, "true") || eqs(s3, "false") || eqs(s3, "null")) {
+                eqs(s3, "true") || eqs(s3, "false") || eqs(s3, "null") ||
+                eqs(s3, "class") || eqs(s3, "new") || eqs(s3, "this")) {
                 add(s3, s3, p0);
             } else {
                 add("IDENT", s3, p0);
             }
+            continue;
+        }
+
+        // 3-char ops
+        let three = c + ch(src, i + 1) + ch(src, i + 2);
+        if (eqs(three, "===") || eqs(three, "!==")) {
+            add(three, three, p0);
+            i = i + 3;
             continue;
         }
 
@@ -239,7 +302,7 @@ function lex(src) {
     return toks;
 }
 
-// ---------- Parser ----------
+// ---------- TinyJS Parser ----------
 function parse(src) {
     let toks = lex(src);
     if (!ok()) return null;
@@ -264,12 +327,21 @@ function parse(src) {
         if (!ok()) return null;
 
         if (match("{")) return blockAfterLBrace();
+
         if (at("let") || at("var")) return varDecl(true);
+
         if (match("function")) return funcDecl();
+
+        if (match("class")) return classDecl();
+
         if (match("return")) return returnStmt();
+
         if (match("if")) return ifStmt();
+
         if (match("while")) return whileStmt();
+
         if (match("break")) { match(";"); return { type: "Break" }; }
+
         if (match("continue")) { match(";"); return { type: "Continue" }; }
 
         let e = expr();
@@ -305,6 +377,45 @@ function parse(src) {
         let body = stmt();
         if (body != null && !eqs(body.type, "Block")) fail("function body must be a block");
         return { type: "FuncDecl", name: name, params: ps, body: body };
+    }
+
+    // class Name { var x = 1; constructor(a){...} method(b){...} }
+    function classDecl() {
+        let name = eat("IDENT", "class name").v;
+        eat("{", "'{' after class name");
+
+        let fields = [];
+        let methods = [];
+
+        while (!at("}") && !at("EOF") && ok()) {
+            // field: var/let name (= expr)? ;
+            if (at("var") || at("let")) {
+                p = p + 1; // consume var|let
+                let fname = eat("IDENT", "field name").v;
+                let init = null;
+                if (match("=")) init = expr();
+                match(";");
+                fields[fields.length] = { name: fname, init: init };
+                continue;
+            }
+
+            // method: ident(params) block
+            let mname = eat("IDENT", "method name").v;
+            eat("(", "'('");
+            let ps = [];
+            if (!at(")")) {
+                ps[ps.length] = eat("IDENT", "param").v;
+                while (match(",")) ps[ps.length] = eat("IDENT", "param").v;
+            }
+            eat(")", "')'");
+            let body = stmt();
+            if (body != null && !eqs(body.type, "Block")) fail("method body must be a block");
+            methods[methods.length] = { name: mname, params: ps, body: body };
+        }
+
+        eat("}", "'}' after class body");
+        match(";");
+        return { type: "ClassDecl", name: name, fields: fields, methods: methods };
     }
 
     function returnStmt() {
@@ -357,7 +468,7 @@ function parse(src) {
 
     function eq() {
         let n = cmp();
-        while (at("==") || at("!=")) {
+        while (at("==") || at("!=") || at("===") || at("!==")) {
             let op = cur().t; p = p + 1;
             n = { type: "Binary", op: op, left: n, right: cmp() };
         }
@@ -392,11 +503,33 @@ function parse(src) {
     }
 
     function unary() {
+        // new Expr
+        if (match("new")) return newExpr();
+
         if (at("!") || at("-") || at("+")) {
             let op = cur().t; p = p + 1;
             return { type: "Unary", op: op, right: unary() };
         }
         return postfix();
+    }
+
+    // new Foo(1) / new Foo / new A.B(1)
+    function newExpr() {
+        let parts = [];
+        if (!at("IDENT")) { fail("expected constructor name after 'new'"); return null; }
+
+        parts[parts.length] = eat("IDENT", "constructor name").v;
+        while (match(".")) parts[parts.length] = eat("IDENT", "name part").v;
+
+        let args = [];
+        if (match("(")) {
+            if (!at(")")) {
+                args[args.length] = expr();
+                while (match(",")) args[args.length] = expr();
+            }
+            eat(")", "')'");
+        }
+        return { type: "New", parts: parts, args: args };
     }
 
     function postfix() {
@@ -443,6 +576,8 @@ function parse(src) {
         if (match("false")) return { type: "Literal", value: false };
         if (match("null")) return { type: "Literal", value: null };
 
+        if (match("this")) return { type: "Var", name: "this" };
+
         if (at("IDENT")) { let tk3 = cur(); p = p + 1; return { type: "Var", name: tk3.v }; }
 
         fail("unexpected token in primary: " + cur().t + " at " + cur().pos);
@@ -452,10 +587,11 @@ function parse(src) {
     return program();
 }
 
-// ---------- runtime env (Hashtable) ----------
+// ---------- runtime env ----------
 function makeEnv(parent) {
     return { parent: parent, vars: new System.Collections.Hashtable() };
 }
+function envHasHere(env, name) { return env.vars.Contains(name); }
 
 function envGet(env, name) {
     if (env.vars.Contains(name)) return env.vars[name];
@@ -463,7 +599,6 @@ function envGet(env, name) {
     fail("ReferenceError: " + name + " is not defined");
     return null;
 }
-
 function envDeclare(env, name, val) { env.vars[name] = val; }
 
 function envSet(env, name, val) {
@@ -472,12 +607,126 @@ function envSet(env, name, val) {
     env.vars[name] = val;
 }
 
-// ---------- Interpreter ----------
+// ---------- class helpers ----------
+function bindThis(fn, thisVal) {
+    // clone-like wrapper
+    return { kind: "fn", params: fn.params, body: fn.body, closure: fn.closure, boundThis: thisVal };
+}
+
+function getClassOf(o) {
+    if (o == null) return null;
+    let c = o["__class"];
+    if (c != null && eqs(c.kind, "class")) return c;
+    return null;
+}
+
+function memberGet(o, prop) {
+    if (o == null) { fail("TypeError: member access on null"); return null; }
+
+    // direct property first (note: "missing" und "null" ist nicht unterscheidbar -> ok für Subset)
+    let v = o[prop];
+    if (v != null) return v;
+
+    // if it's a class object: expose methods
+    if (o != null && o.kind != null && eqs(o.kind, "class")) {
+        if (o.methods != null && o.methods.Contains(prop)) return o.methods[prop];
+    }
+
+    // if it's an instance: fallback to class methods (bound)
+    let cls = getClassOf(o);
+    if (cls != null) {
+        if (cls.methods != null && cls.methods.Contains(prop)) {
+            let mf = cls.methods[prop];
+            if (mf != null && eqs(mf.kind, "fn")) return bindThis(mf, o);
+            return mf;
+        }
+    }
+
+    return null;
+}
+
+function indexGet(o, idx) {
+    if (o == null) { fail("TypeError: index access on null"); return null; }
+    if (isString(idx)) return memberGet(o, idx);
+    return o[idx];
+}
+
+function buildClass(node, env) {
+    let m = new System.Collections.Hashtable();
+    for (let i = 0; i < node.methods.length && ok(); i = i + 1) {
+        let md = node.methods[i];
+        let fn = { kind: "fn", params: md.params, body: md.body, closure: env };
+        m[md.name] = fn;
+    }
+    // fields: keep init AST for later
+    return { kind: "class", name: node.name, methods: m, fields: node.fields, closure: env };
+}
+
+// ---------- hoisting (forward declarations) ----------
+function hoistDecls(body, env) {
+    // functions + classes are hoisted into THIS env
+    for (let i = 0; i < body.length && ok(); i = i + 1) {
+        let st = body[i];
+        if (st == null) continue;
+
+        if (eqs(st.type, "FuncDecl")) {
+            if (!envHasHere(env, st.name)) {
+                let fn = { kind: "fn", params: st.params, body: st.body, closure: env };
+                envDeclare(env, st.name, fn);
+            }
+            continue;
+        }
+
+        if (eqs(st.type, "ClassDecl")) {
+            if (!envHasHere(env, st.name)) {
+                let cls = buildClass(st, env);
+                envDeclare(env, st.name, cls);
+            }
+            continue;
+        }
+    }
+}
+
+// ---------- function call ----------
+function callAny(fnv, args, thisVal) {
+    if (fnv == null) { fail("TypeError: call of null"); return null; }
+
+    // native: call(args, thisVal)
+    if (fnv.kind != null && eqs(fnv.kind, "native")) return fnv.call(args, thisVal);
+
+    // script: declare this + params
+    if (fnv.kind != null && eqs(fnv.kind, "fn")) {
+        let realThis = thisVal;
+        if (fnv.boundThis != null) realThis = fnv.boundThis;
+
+        let fenv = makeEnv(fnv.closure);
+        envDeclare(fenv, "this", realThis);
+
+        for (let i = 0; i < fnv.params.length; i = i + 1) {
+            let name = fnv.params[i];
+            let val = null;
+            if (i < args.length) val = args[i];
+            envDeclare(fenv, name, val);
+        }
+
+        let r = exec(fnv.body, fenv);
+        if (isSignal(r) && eqs(r.kind, "return")) return r.value;
+        if (isSignal(r)) { fail("Unexpected control signal out of function: " + r.kind); return null; }
+        return null;
+    }
+
+    fail("TypeError: call of non-function");
+    return null;
+}
+
+// ---------- TinyJS Interpreter ----------
 function exec(node, env) {
     if (!ok()) return null;
     if (node == null) return null;
 
     if (eqs(node.type, "Program")) {
+        hoistDecls(node.body, env);
+
         let last = null;
         for (let i = 0; i < node.body.length && ok(); i = i + 1) {
             let r = exec(node.body[i], env);
@@ -489,6 +738,8 @@ function exec(node, env) {
 
     if (eqs(node.type, "Block")) {
         let benv = makeEnv(env);
+        hoistDecls(node.body, benv);
+
         let last = null;
         for (let i = 0; i < node.body.length && ok(); i = i + 1) {
             let r = exec(node.body[i], benv);
@@ -506,9 +757,19 @@ function exec(node, env) {
     }
 
     if (eqs(node.type, "FuncDecl")) {
+        // already hoisted? -> do not replace, keep same object for early refs
+        if (envHasHere(env, node.name)) return envGet(env, node.name);
         let fn = { kind: "fn", params: node.params, body: node.body, closure: env };
         envDeclare(env, node.name, fn);
         return fn;
+    }
+
+    if (eqs(node.type, "ClassDecl")) {
+        // already hoisted? -> keep it
+        if (envHasHere(env, node.name)) return envGet(env, node.name);
+        let cls = buildClass(node, env);
+        envDeclare(env, node.name, cls);
+        return cls;
     }
 
     if (eqs(node.type, "Return")) {
@@ -561,6 +822,58 @@ function evalExpr(n, env) {
         return null;
     }
 
+    if (eqs(n.type, "New")) {
+        // resolve constructor from parts: envGet(parts[0]) then ["part"]
+        let target = envGet(env, n.parts[0]);
+        for (let i = 1; i < n.parts.length && ok(); i = i + 1) {
+            if (target == null) break;
+            target = memberGet(target, n.parts[i]);
+        }
+
+        if (target == null || target.kind == null || !eqs(target.kind, "class")) {
+            fail("TypeError: 'new' target is not a class: " + n.parts[0]);
+            return null;
+        }
+
+        // eval args
+        let args = [];
+        for (let i = 0; i < n.args.length && ok(); i = i + 1) args[args.length] = evalExpr(n.args[i], env);
+
+        // create instance
+        let inst = {};
+        inst["__class"] = target;
+
+        // init fields (in class closure with this=inst)
+        if (target.fields != null) {
+            // declare fields first
+            for (let i = 0; i < target.fields.length; i = i + 1) {
+                let fd = target.fields[i];
+                inst[fd.name] = null;
+            }
+
+            for (let i = 0; i < target.fields.length && ok(); i = i + 1) {
+                let fd2 = target.fields[i];
+                if (fd2.init != null) {
+                    let initEnv = makeEnv(target.closure);
+                    envDeclare(initEnv, "this", inst);
+                    let fv = evalExpr(fd2.init, initEnv);
+                    inst[fd2.name] = fv;
+                }
+            }
+        }
+
+        // call constructor if exists
+        let ctor = null;
+        if (target.methods != null && target.methods.Contains("constructor")) ctor = target.methods["constructor"];
+        if (ctor != null) {
+            let rv = callAny(ctor, args, inst);
+            // JS-like: wenn ctor ein object returned, nimm das
+            if (rv != null && eqs(strictType(rv), "object")) return rv;
+        }
+
+        return inst;
+    }
+
     if (eqs(n.type, "Binary")) {
         if (eqs(n.op, "&&")) {
             let l = evalExpr(n.left, env);
@@ -587,9 +900,11 @@ function evalExpr(n, env) {
         if (eqs(n.op, ">")) return toNumber(a) > toNumber(b);
         if (eqs(n.op, ">=")) return toNumber(a) >= toNumber(b);
 
-        // "==" / "!=": für TinyJS reicht CLR-Equality (nach deinem StrictEq-fix ist string ok)
-        if (eqs(n.op, "==")) return a == b;
-        if (eqs(n.op, "!=")) return a != b;
+        if (eqs(n.op, "==")) return looseEq(a, b);
+        if (eqs(n.op, "!=")) return !looseEq(a, b);
+
+        if (eqs(n.op, "===")) return strictEq(a, b);
+        if (eqs(n.op, "!==")) return !strictEq(a, b);
 
         fail("unknown binary op " + n.op);
         return null;
@@ -597,15 +912,13 @@ function evalExpr(n, env) {
 
     if (eqs(n.type, "Member")) {
         let o = evalExpr(n.obj, env);
-        if (o == null) { fail("TypeError: member access on null"); return null; }
-        return o[n.prop];
+        return memberGet(o, n.prop);
     }
 
     if (eqs(n.type, "Index")) {
         let o2 = evalExpr(n.obj, env);
         let idx = evalExpr(n.index, env);
-        if (o2 == null) { fail("TypeError: index access on null"); return null; }
-        return o2[idx];
+        return indexGet(o2, idx);
     }
 
     if (eqs(n.type, "Assign")) {
@@ -636,33 +949,27 @@ function evalExpr(n, env) {
     }
 
     if (eqs(n.type, "Call")) {
-        let fnv = evalExpr(n.callee, env);
+        // preserve this-binding for member/index calls
+        let thisVal = null;
+        let fnv = null;
+
+        if (n.callee != null && eqs(n.callee.type, "Member")) {
+            let recv = evalExpr(n.callee.obj, env);
+            thisVal = recv;
+            fnv = memberGet(recv, n.callee.prop);
+        } else if (n.callee != null && eqs(n.callee.type, "Index")) {
+            let recv2 = evalExpr(n.callee.obj, env);
+            let idx2 = evalExpr(n.callee.index, env);
+            thisVal = recv2;
+            fnv = indexGet(recv2, idx2);
+        } else {
+            fnv = evalExpr(n.callee, env);
+        }
 
         let args = [];
         for (let i = 0; i < n.args.length && ok(); i = i + 1) args[args.length] = evalExpr(n.args[i], env);
 
-        // native function object: { kind:"native", call: function(args){...} }
-        if (fnv != null && eqs(fnv.kind, "native")) return fnv.call(args);
-
-        // script function object: { kind:"fn", params, body, closure }
-        if (fnv != null && eqs(fnv.kind, "fn")) {
-            let fenv = makeEnv(fnv.closure);
-
-            for (let i = 0; i < fnv.params.length; i = i + 1) {
-                let name = fnv.params[i];
-                let val = null;
-                if (i < args.length) val = args[i];
-                envDeclare(fenv, name, val);
-            }
-
-            let r = exec(fnv.body, fenv);
-            if (isSignal(r) && eqs(r.kind, "return")) return r.value;
-            if (isSignal(r)) { fail("Unexpected control signal out of function: " + r.kind); return null; }
-            return null;
-        }
-
-        fail("TypeError: call of non-function");
-        return null;
+        return callAny(fnv, args, thisVal);
     }
 
     fail("unknown expr node: " + n.type);
@@ -682,7 +989,7 @@ function runTinyJS(code) {
     // builtin print(...) forwarded to host print
     envDeclare(g, "print", {
         kind: "native",
-        call: function(args) {
+        call: function(args, _thisVal) {
             if (args.length == 0) { hostPrint(); return null; }
             let s = "";
             for (let i = 0; i < args.length; i = i + 1) {
@@ -707,17 +1014,33 @@ function runTinyJS(code) {
     return r;
 }
 
-// ---- DEMO ----
-let demo =
-    "let x = 5;\n" +
-    "print(\"DBG x=\" + x);\n" +
-    "print(\"DBG x>0=\" + (x > 0));\n" +
-    "print(\"Countdown\");\n" +
-    "while (x > 0) {\n" +
-    "  print(x);\n" +
-    "  x = x - 1;\n" +
-    "}\n" +
-    "print(\"done\");\n";
+// ------- Demo --------
+let code = readfile("hello.txt");
 
-runTinyJS(demo);
+runTinyJS(code);
+```
+
+
+hello.txt
+```Javascript
+class Counter {
+	var step = 1;
+	constructor(start) { 
+		this.value = start; 
+	}
+	inc() { 
+		this.value = this.value + this.step; 
+		return this.value; 
+	}
+}
+
+let c = new Counter(5);
+print("c.inc=" + c.inc());
+print("c.inc=" + c.inc());
+print("c.value=" + c.value);
+
+function foo(x) {
+	return x + 1; 
+}
+print("foo(3)=" + foo(3));
 ```
