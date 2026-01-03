@@ -13,7 +13,9 @@ while(!t.IsCompleted)
 } 
 
 // await wartet bis der Task fertig ist
-await t;             
+await t;      
+
+// Erst hier holen wir das result       
 print(t.Result);
 ```
 ```Javascript
