@@ -39,7 +39,21 @@ print(x);   // 1
 # Kontrollstrukturen
 ```Javascript
 let a = 7;
-if (a < 10) print("small"); else print("big");
+
+// if prüft ob eine oder mehrere Bedingungen wahr sind
+if (a < 10) {
+    // Dieser Befehl wird nur ausgeführt wenn die Bedingung wahr ist
+    print("small"); 
+} 
+
+// Ein if Statement kann mit einem else Statement verknüpft werden
+if (a < 10) {
+    // Dieser Befehl wird nur ausgeführt wenn die Bedingung wahr ist
+    print("small"); 
+} else {
+    // Dieser Befehl wird nur ausgeführt wenn die Bedingung falsch ist
+    print("big");
+}
 
 let i = 0;
 while(i < 3) { print(i); i++; }
