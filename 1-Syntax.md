@@ -171,6 +171,15 @@ while(result == null)
 print(result); 
 ```
 
+```Javascript
+function awaitResult(task) {
+    await task;
+    return task.Result;
+}
+
+let result = awaitResult(LangeOperationAsync(3));
+```
+
 ## Concurrency
 
 lock
