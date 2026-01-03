@@ -1,7 +1,27 @@
 ```Javascript
-let t = LangeOperationAsync(10);
-await t;                 
-let x = t.Result;   
+// blockiert
+let result = LangeOperationAsync(1).Result;
+
+// blockiert nicht
+let t = Test.LangeOperationAsync(3);
+while(!t.IsCompleted)
+{	
+    print(".");  
+} 
+await t;             
+print(t.Result);
+
+// 
+let result = null;
+task {
+	let tmp = Test.LangeOperationAsync(2);
+	result = tmp.Result;
+}
+while(result == null)
+{	
+	print(".");  
+}    
+print(result); 
 ```
 
 2 Tasks asynchron im Hintergrund ausführen.
