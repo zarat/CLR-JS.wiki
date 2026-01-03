@@ -1058,24 +1058,19 @@ runTinyJS(code);
 hello.txt
 ```Javascript
 class Pet {
-	var name;
-	constructor(name) { 
-		this.name = name; 
-	}
+  var name;
+  constructor(name) { this.name = name; }
 }
 
 class Owner {
-	var name;
-	var arr = [1, "Hello", function() { return 5; }];
-	var obj = { a: 1, b: "Hello", c: function() { return 23; }}
-	constructor(name) { 
-		this.name = name; 
-	}
+  var name;
+  var pets = [];         
+  constructor(name) { this.name = name; }
 }
 
 let manuel = new Owner("Manuel");
 
-manuel.arr[manuel.arr.length] = new Pet("Jango");
+manuel.pets[manuel.pets.length] = new Pet("Jango");
 
-print(manuel.arr[manuel.arr.length-1].name);
+print(manuel.pets[manuel.pets.length - 1].name);
 ```
