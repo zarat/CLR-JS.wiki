@@ -1,12 +1,12 @@
 ```Javascript
-// 1. blockiert bis der Task fertig ist
+// 1. Ruft man direkt die Eigenschaft Result ab blockiert der Task bis das Result da ist.
 let result = LangeOperationAsync(1).Result;
 ```
 ```Javascript
-// 2. await blockiert nicht
+// 2. Hier wird nur der Task gestartet aber noch kein Result abgerufen
 let t = Test.LangeOperationAsync(3);
 
-// Andere Aufgaben ausführen
+// Bis das Result da ist kann man andere Aufgaben ausführen
 while(!t.IsCompleted)
 {	
     print(".");  
@@ -19,16 +19,22 @@ await t;
 print(t.Result);
 ```
 ```Javascript
-// 3. Da sselbe wie 2 aber als Statement expression
+// 3. Leere Variable erstellen
 let result = null;
+
+// Task in einem eigenen Block starten, result wird gesetzt sobald das Result da ist
 task {
 	let tmp = Test.LangeOperationAsync(2);
 	result = tmp.Result;
 }
+
+// Hier kann man andere Aufgaben ausführen bis das Result im Hintergrund gesetzt wurde
 while(result == null)
 {	
 	print(".");  
-}    
+}   
+
+// Das fertige Result
 print(result); 
 ```
 
