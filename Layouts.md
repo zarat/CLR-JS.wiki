@@ -29,8 +29,13 @@ let btn = new WinForms.Button();
 btn.Text = "Add Row";
 btn.Left = 320; btn.Top = 10; btn.Width = 120;
 
+let btnDel = new WinForms.Button();
+btnDel.Text = "Del Row";
+btnDel.Left = 430; btn.Top = 10; btn.Width = 120;
+
 top.Controls.Add(txt);
 top.Controls.Add(btn);
+top.Controls.Add(btnDel);
 
 // --- Middle: DataGridView
 let dgv = new WinForms.DataGridView();
@@ -61,6 +66,21 @@ btn.Click = function() {
     dgv.Rows.Add(txt.Text);
     status.Text = "rows: " + dgv.Rows.Count;
     txt.Text = "";
+};
+btnDel.Click = function() {
+    if (dgv.SelectedRows.Count > 0) {
+        // von hinten nach vorne löschen, falls mehrere markiert sind
+        for (let i = dgv.SelectedRows.Count - 1; i >= 0; i--) {
+            dgv.Rows.Remove(dgv.SelectedRows[i]);
+        }
+        status.Text = "rows: " + dgv.Rows.Count;
+    } else if (dgv.CurrentRow != null) {
+        // fallback: aktuelle Zeile löschen
+        dgv.Rows.Remove(dgv.CurrentRow);
+        status.Text = "rows: " + dgv.Rows.Count;
+    } else {
+        status.Text = "keine Zeile markiert";
+    }
 };
 
 form.ShowDialog();
